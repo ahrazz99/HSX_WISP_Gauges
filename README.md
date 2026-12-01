@@ -24,33 +24,20 @@ The code is currently in the process of development and has not been tested or e
     - [x] datafiles needed
   - [x] Result class - Removing 
 - [ ] Implementation of helper/util features necessary for code
-  - [ ] geometry.py - handles complex geometrically related calculations (like transformations)
-  - [ ] io.py - handles input and output of data
+  - [X] geometry.py - handles complex geometrically related calculations (like transformations)
+  - [X] io.py - handles input and output of data
   - [ ] cache.py - handles development of a cache to allow fast re-calculations of necessary data to increase efficiency
-  - [ ] visualizer.py - handles visualization via matplotlib and pyvista
+  - [ ] visualizer.py - handles visualization via pyvista
+  - [X] plotting.py - handles 2D plotting
+  - [X] process.py - initializes processes for FLARE calculations to prevent full code crashing when FLARE fails.
 - [X] Testing of class structure
-- [ ] Design and testing of example scripts
+- [X] Design and testing of example scripts
 - [ ] Implementation of features not currently available with FLARE (i.e. VMEC file input handling)
 - [ ] Implementation of FIREFLY instead of FLARE
 
-### manifest.json inputs
+### Goals as of December 1, 2026
 
-- metadata
-  - run_id
-  - format_version
-  - magnetic model hash
-  - calculations hash - lsit for each calculation
-  - date
-  - time began
-  - time concluded
-  - total time
-  - simulation success?
-- input data:
-  - base_magnetic_configuration
-  - percent_configuration
-  - port input data location
-  - calculations performed
-- output data -> per calculation performed:
-  - calculation name
-  - success?
-  - list of data outputs and file locations
+- [ ] Construct 3D visualization tool with pyVISTA
+- [ ] Continue to add possible plotting tools to plotting.py
+- [ ] implement cache.py feature to speed up plotting/visualization after majority of data has been collected
+- [ ] Create examples scripts for various processes

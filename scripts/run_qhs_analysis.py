@@ -50,7 +50,7 @@ def main():
         "AP12MM",
         "AP12MT",
     ]
-    probe_length = 0.05  # 5 cm standard probe depth
+    probe_length = 0.1  # 5 cm standard probe depth
 
     # Calculate real probe tips using the STL inward normal
     print("  Calculating true inward normals from STL mesh...")
@@ -98,7 +98,7 @@ def main():
     sample_trace = None
 
     ds = 0.01  # 1 cm integration step
-    max_steps = 1000
+    max_steps = 5000
 
     for name in eval_ports:
         tip = tip_coords[name]

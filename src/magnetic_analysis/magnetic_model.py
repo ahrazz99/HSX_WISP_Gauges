@@ -1,16 +1,19 @@
 """
 src/magnetic_analysis/magnetic_model.py
-Wraps FLARE magnetic field evaluations and fieldline tracing for HSX configurations.
+Wraps FLARE magnetic field evaluations and fieldline tracing for HSX configurations,
+including process crash protection and disk caching.
 """
 
 from pathlib import Path
 from typing import Tuple, Union, Optional
+import multiprocessing as mp
 import numpy as np
 
 from flare import model
 from flare.analysis import bfield
 from flare.analysis import fieldline_trace
 from util.process import run_isolated
+from magnetic_analysis.cache import Cache
 
 
 def _trace_worker(
@@ -22,10 +25,7 @@ def _trace_worker(
     coord_sys: str,
     units: str,
 ):
-    """
-    Executes fieldline_trace using the model already loaded in memory.
-    If Fortran calls ERROR STOP, only this worker process terminates.
-    """
+    """Executes fieldline_trace in an isolated process using the model in memory."""
     x, s, bounded = fieldline_trace(
         x0=pt,
         idir=direction,
@@ -43,10 +43,16 @@ class MagneticModel:
     Encapsulates an HSX magnetic configuration loaded through FLARE/EMC3-EIRENE.
     """
 
-    def __init__(self, model_name: str, model_path: Union[str, Path]):
+    def __init__(
+        self,
+        model_name: str,
+        model_path: Union[str, Path],
+        enable_cache: bool = True,
+    ):
         self.model_name = model_name
         self.path = str(model_path)
         self.__model_loaded = False
+        self.cache = Cache(enabled=enable_cache)
 
     def __enter__(self):
         self.load_model()
@@ -94,18 +100,33 @@ class MagneticModel:
         coordinate_system: str = "cartesian",
         angular_coord_units: str = "rad",
         safe: bool = True,
+        use_cache: bool = True,
         timeout_sec: float = 15.0,
     ) -> Tuple[bool, Optional[np.ndarray], Optional[np.ndarray], bool]:
         """
-        Traces a magnetic fieldline through the loaded configuration.
-        If safe=True, uses util.process.run_isolated to prevent Fortran crashes.
+        Traces a magnetic fieldline with automatic caching and crash protection.
         """
-        if not self.__model_loaded:
-            raise RuntimeError("Model must be loaded via load_model() before tracing.")
-
         pt = [float(v) for v in np.asarray(initial_position).flatten()]
         stop_at_boundary = not beyond_boundary
+        
+        # Round point to 4 decimal places for stable cache keys
+        pt_key = tuple(np.round(pt, 4))
+        cache_params = {
+            "model": self.model_name,
+            "pt": pt_key,
+            "dir": direction,
+            "ds": step_size,
+            "steps": num_steps,
+            "stop": stop_at_boundary,
+        }
 
+        # 1. Check Cache
+        if use_cache and self.cache.enabled:
+            cached = self.cache.get("fl_trace", **cache_params)
+            if cached is not None:
+                return True, cached["x"], cached["s"], bool(cached["bounded"][0])
+
+        # 2. Compute via Safe Runner if not cached
         if safe:
             success, result, err = run_isolated(
                 _trace_worker,
@@ -120,10 +141,19 @@ class MagneticModel:
             )
             if success and result is not None:
                 x, s, bounded = result
+                # Save to cache
+                if use_cache and self.cache.enabled:
+                    self.cache.set(
+                        "fl_trace",
+                        {"x": x, "s": s, "bounded": np.array([bounded])},
+                        **cache_params,
+                    )
                 return True, x, s, bounded
             return False, None, None, False
 
         # Direct in-process execution
+        if not self.__model_loaded:
+            raise RuntimeError("Model must be loaded via load_model().")
         try:
             x, s, bounded = fieldline_trace(
                 x0=pt,
@@ -134,6 +164,13 @@ class MagneticModel:
                 coordinates=coordinate_system,
                 angular_units=angular_coord_units,
             )
-            return True, np.asarray(x), np.asarray(s), bool(bounded)
+            res_x, res_s, res_b = np.asarray(x), np.asarray(s), bool(bounded)
+            if use_cache and self.cache.enabled:
+                self.cache.set(
+                    "fl_trace",
+                    {"x": res_x, "s": res_s, "bounded": np.array([res_b])},
+                    **cache_params,
+                )
+            return True, res_x, res_s, res_b
         except Exception:
             return False, None, None, False
